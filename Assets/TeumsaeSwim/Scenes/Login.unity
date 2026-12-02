@@ -149,6 +149,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::TeumsaeSwim.LoginView
   koreanFont: {fileID: 12800000, guid: 2addd77ae7b52c346aa730f5ea3f286f, type: 3}
+  homeArt: {fileID: 11400000, guid: cc5a7a880ec6b1b47bf8047639493caf, type: 2}
+  homeBackground: {fileID: 21300000, guid: 785d6a791c0dd564fb3a413b0f8ebaff, type: 3}
+  titleLogo: {fileID: 21300000, guid: fa8703feda56d40438aca374b5317aba, type: 3}
 --- !u!4 &770401051
 Transform:
   m_ObjectHideFlags: 0

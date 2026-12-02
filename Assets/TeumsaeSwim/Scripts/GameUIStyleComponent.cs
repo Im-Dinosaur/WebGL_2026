@@ -27,6 +27,13 @@ namespace TeumsaeSwim
         public static readonly Color panel = new Color32(9, 42, 58, 245); //정보 판 색
         public static readonly Color border = new Color32(60, 133, 151, 255); //윤곽선 색
 
+        // Login references the same imported artwork as the actual game Home.
+        public void setHomeArt(Sprite backdrop, Sprite logoSprite)
+        {
+            homeBackground = backdrop;
+            titleLogo = logoSprite;
+        }
+
         public void initialize(SwimArt resource) //공통 캔버스와 안전 영역 구성
         {
             art = resource;

@@ -28,6 +28,9 @@ namespace TeumsaeSwim
         private Button doubleButton;
         private GameObject shopPanel;
         private Text shopStatus;
+        private Text shopInventory;
+        private GameUIIconComponent baitShopCheck;
+        private GameUIIconComponent shieldShopCheck;
         private Button baitProduct;
         private Button shieldProduct;
         private Button shopConfirm;
@@ -63,44 +66,93 @@ namespace TeumsaeSwim
             if (onlineStatus != null) onlineStatus.text = value;
         }
 
-        private void createHome() //숨은 물고기 배경과 난이도 및 큰 시작 버튼으로 구성한 홈
+        // Home-only colors; shared pause, help, result and shop styling stay untouched.
+        private static readonly Color homeCard = new Color32(8, 34, 57, 234);
+        private static readonly Color homeLine = new Color32(69, 128, 164, 156);
+        private static readonly Color homeButtonFace = new Color32(15, 39, 61, 255);
+        private static readonly Color homeButtonBorder = new Color32(188, 224, 218, 255);
+        private static readonly Color homeSelected = new Color32(127, 239, 185, 255);
+        private static readonly Color homeInk = new Color32(9, 43, 44, 255);
+
+        private void createHome() //기존 바닷속 아트와 로고를 유지하고 시작 동작을 한 영역으로 묶음
         {
-            RectTransform outer = style.screen("Home", true); //홈 전체 배경
+            RectTransform outer = style.screen("Home", true);
             homePanel = outer.gameObject;
-            RectTransform root = style.sheet(outer, "Home content"); //세로 메뉴 배치
-            Button sound = style.button(root, "", new Vector2(195, 369), Vector2.one * 44, () => game.toggleMute()); //홈 소리 버튼
-            homeSound = style.icon(sound.GetComponent<RectTransform>(), SwimUIIcon.Sound, new Vector2(0, 4), 23, GameUIStyleComponent.cream);
-            style.logo(root, new Vector2(0, 278), new Vector2(435, 145));
+            RectTransform root = style.sheet(outer, "Home content"); //480×854 안전 영역에 재배치
+            style.logo(root, new Vector2(0, 320), new Vector2(405, 128));
+            // Keep the exact existing backdrop in view; identity sits below the logo.
+            Button sound = homeAction(root, "", new Vector2(195, 395), new Vector2(46, 46), () => game.toggleMute(), 16);
+            homeSound = style.icon(sound.GetComponent<RectTransform>(), SwimUIIcon.Sound, new Vector2(0, 1), 24, GameUIStyleComponent.cream);
             if (!string.IsNullOrEmpty(AuthManager.Uid))
             {
-                var guest = style.card(root, "Guest identity", new Vector2(0, 168), new Vector2(230, 38), GameUIStyleComponent.panel, GameUIStyleComponent.border);
-                style.text(guest.rectTransform, AuthManager.GuestName, Vector2.zero, new Vector2(215, 30), 17, GameUIStyleComponent.cream);
-                style.button(root, "로그아웃", new Vector2(0, 116), new Vector2(160, 38), AuthManager.Logout, false, 16);
+                RectTransform profile = style.card(root, "Guest profile", new Vector2(0, 232), new Vector2(302, 45),
+                    homeCard, homeLine).rectTransform;
+                style.picture(profile, "Profile head", "circle", new Vector2(-122, 6), Vector2.one * 10, GameUIStyleComponent.cream);
+                style.picture(profile, "Profile silhouette", "round", new Vector2(-122, -6), new Vector2(17, 10), GameUIStyleComponent.cream);
+                Text name = style.text(profile, AuthManager.GuestName, new Vector2(-47, 0), new Vector2(128, 30), 17,
+                    GameUIStyleComponent.cream, TextAnchor.MiddleLeft, true);
+                name.resizeTextForBestFit = true;
+                name.resizeTextMinSize = 12;
+                name.resizeTextMaxSize = 17;
+                style.picture(profile, "Profile separator", "box", new Vector2(38, 0), new Vector2(1, 23), homeLine);
+                homeAction(profile, "로그아웃", new Vector2(93, 0), new Vector2(86, 31), AuthManager.Logout, 15);
             }
-            style.text(root, "난이도", new Vector2(0, 0), new Vector2(180, 34), 23, SwimArt.mint, TextAnchor.MiddleCenter, true);
-            style.picture(root, "Difficulty line left", "box", new Vector2(-88, 0), new Vector2(30, 1), SwimArt.mint);
-            style.picture(root, "Difficulty line right", "box", new Vector2(88, 0), new Vector2(30, 1), SwimArt.mint);
-            string[] goals = { "탈출", "시간", "진주" }; //별 목표 이름
-            style.card(root, "Star goals", new Vector2(0, -319), new Vector2(302, 78), new Color32(9, 42, 58, 220), GameUIStyleComponent.border);
-            for (int i = 0; i < 3; i++)
+            else
             {
-                style.icon(root, SwimUIIcon.Star, new Vector2((i - 1) * 91, -305), 28, SwimArt.mint);
-                style.text(root, goals[i], new Vector2((i - 1) * 91, -335), new Vector2(78, 25), 16, GameUIStyleComponent.cream);
+                style.text(root, "숨고, 헤엄쳐 탈출해요", new Vector2(0, 232), new Vector2(394, 35), 23,
+                    GameUIStyleComponent.cream, TextAnchor.MiddleCenter, true);
             }
-            for (int i = 0; i < 3; i++)
+
+            RectTransform board = style.card(root, "Dive actions", new Vector2(0, -187), new Vector2(438, 376),
+                homeCard, homeLine).rectTransform;
+            style.text(board, "난이도", new Vector2(-124, 159), new Vector2(146, 30), 21,
+                GameUIStyleComponent.cream, TextAnchor.MiddleLeft, true);
+            style.card(board, "Difficulty rail", new Vector2(0, 117), new Vector2(404, 54),
+                homeButtonFace, new Color32(126, 166, 190, 224));
+            for (int i = 0; i < difficulties.Length; i++)
             {
-                SwimDifficulty value = (SwimDifficulty)i; //선택할 난이도
-                Button choice = style.button(root, GameUIComponent.difficultyName(value), new Vector2((i - 1) * 139, -56), new Vector2(130, 57), () => selectDifficulty(value), false, 23); //난이도 선택
+                SwimDifficulty value = (SwimDifficulty)i;
+                Button choice = style.button(board, GameUIComponent.difficultyName(value),
+                    new Vector2((i - 1) * 133, 117), new Vector2(132, 50), () => selectDifficulty(value), false, 22);
+                choice.GetComponent<Image>().color = new Color32(126, 166, 190, 232);
+                choice.transform.Find("Face").GetComponent<Image>().color = homeButtonFace;
                 difficulties[i] = choice;
-                checks[i] = style.icon(choice.GetComponent<RectTransform>(), SwimUIIcon.Check, new Vector2(-40, 4), 15, SwimArt.ink);
+                checks[i] = style.icon(choice.targetGraphic.rectTransform, SwimUIIcon.Check, new Vector2(-41, 0), 15, homeInk);
             }
-            style.text(root, "미끼를 모으고, 포식자를 피해 출구로!", new Vector2(0, -111), new Vector2(438, 28), 16, GameUIStyleComponent.cream, TextAnchor.MiddleCenter, true);
-            goalLabel = style.text(root, "", new Vector2(0, -144), new Vector2(434, 27), 13, GameUIStyleComponent.cream);
-            recordLabel = style.text(root, "", new Vector2(0, -174), new Vector2(422, 26), 13, GameUIStyleComponent.muted);
-            Button start = style.startButton(root, new Vector2(0, -235), () => game.begin(selected)); //시작 동작
-            style.icon(start.GetComponent<RectTransform>(), SwimUIIcon.Chevron, new Vector2(162, 4), 26, SwimArt.ink);
-            style.button(root, "플레이 방법", new Vector2(-103, -387), new Vector2(190, 44), openHelp, false, 17);
-            style.button(root, "상점 · 모의 결제", new Vector2(103, -387), new Vector2(190, 44), openShop, false, 17);
+            goalLabel = style.text(board, "", new Vector2(0, 77), new Vector2(399, 20), 14, GameUIStyleComponent.cream);
+            recordLabel = style.text(board, "", new Vector2(0, 56), new Vector2(400, 20), 13, GameUIStyleComponent.muted);
+
+            Button start = style.button(board, "게임 시작", new Vector2(0, 4), new Vector2(402, 73), () => game.begin(selected), true, 30);
+            start.GetComponent<Image>().color = new Color32(255, 220, 125, 255);
+            start.transform.Find("Face").GetComponent<Image>().color = new Color32(187, 106, 24, 255);
+            start.targetGraphic.color = new Color32(255, 183, 62, 255);
+            start.GetComponentInChildren<Text>().color = new Color32(55, 26, 8, 255);
+            Image shine = style.picture(start.targetGraphic.rectTransform, "Amber highlight", "pill", new Vector2(0, 26), new Vector2(336, 3),
+                new Color32(255, 226, 134, 212));
+            shine.transform.SetAsFirstSibling();
+            style.icon(start.targetGraphic.rectTransform, SwimUIIcon.Chevron, new Vector2(166, 0), 25, new Color32(55, 26, 8, 255));
+
+            homeAction(board, "상점", new Vector2(-102, -62), new Vector2(194, 53), openShop, 21);
+            homeAction(board, "플레이 방법", new Vector2(102, -62), new Vector2(194, 53), openHelp, 21);
+
+            string[] goals = { "탈출", "시간", "진주" };
+            for (int i = 0; i < goals.Length; i++)
+            {
+                float x = (i - 1) * 117;
+                style.icon(board, SwimUIIcon.Star, new Vector2(x, -122), 32, new Color32(208, 231, 206, 255));
+                style.text(board, goals[i], new Vector2(x, -151), new Vector2(90, 27), 18,
+                    GameUIStyleComponent.cream, TextAnchor.MiddleCenter, true);
+            }
+        }
+
+        private Button homeAction(RectTransform parent, string caption, Vector2 position, Vector2 size,
+            System.Action action, int fontSize)
+        {
+            Button button = style.button(parent, caption, position, size, action, false, fontSize);
+            button.GetComponent<Image>().color = homeButtonBorder;
+            button.transform.Find("Face").GetComponent<Image>().color = homeLine;
+            button.targetGraphic.color = homeButtonFace;
+            return button;
         }
 
         private RectTransform modal(string name, string title) //공통 메뉴 배경과 제목
@@ -185,18 +237,95 @@ namespace TeumsaeSwim
             helpPanel.SetActive(false);
         }
 
+        private static readonly Color shopNavy = new Color32(5, 30, 49, 246);
+        private static readonly Color shopStroke = new Color32(179, 213, 225, 255);
+        private static readonly Color shopMint = new Color32(125, 247, 198, 255);
+
         private void createShop()
         {
-            RectTransform root = modal("Dummy shop", "바닷속 보급 상점");
-            shopPanel = root.parent.gameObject;
-            style.text(root, "수업용 모의 결제 · 실제 결제되지 않아요", new Vector2(0, 200), new Vector2(400, 36), 16, SwimArt.mint);
-            baitProduct = style.button(root, "미끼 묶음 3개   ₩1,000", new Vector2(0, 114), new Vector2(388, 58), () => selectShopItem(true), false, 22);
-            style.text(root, "다음 판부터 시작 미끼를 채워요.\n가방이 차면 남은 미끼는 다음 판에 써요.", new Vector2(0, 47), new Vector2(395, 58), 15, GameUIStyleComponent.cream);
-            shieldProduct = style.button(root, "보호막 토큰 1개   ₩2,000", new Vector2(0, -22), new Vector2(388, 58), () => selectShopItem(false), false, 22);
-            style.text(root, "다음 판 첫 포식자 접촉을 막고\n2초 동안 피할 시간을 줘요.", new Vector2(0, -89), new Vector2(395, 58), 15, GameUIStyleComponent.cream);
-            shopStatus = style.text(root, "", new Vector2(0, -180), new Vector2(415, 66), 15, SwimArt.mint);
-            shopConfirm = style.button(root, "모의 결제 확정", new Vector2(0, -265), new Vector2(388, 60), confirmShopItem, true, 21);
-            style.button(root, "닫기 / 취소", new Vector2(0, -343), new Vector2(388, 52), () => shopPanel.SetActive(false), false, 17);
+            // Preserve the existing shop ocean art rather than using the reference image as UI.
+            RectTransform outer = style.screen("Dummy shop", true);
+            shopPanel = outer.gameObject;
+            RectTransform root = style.sheet(outer, "Dummy shop content");
+            Button back = homeAction(root, "뒤로", new Vector2(-167, 375), new Vector2(115, 43), closeShop, 20);
+            var arrow = style.icon(back.targetGraphic.rectTransform, SwimUIIcon.Chevron, new Vector2(-36, 0), 16, GameUIStyleComponent.cream);
+            arrow.rectTransform.localScale = new Vector3(-1, 1, 1);
+            back.GetComponentInChildren<Text>().rectTransform.anchoredPosition = new Vector2(12, 0);
+            Text title = style.text(root, "바닷속 보급 상점", new Vector2(0, 300), new Vector2(434, 80), 45,
+                GameUIStyleComponent.cream, TextAnchor.MiddleCenter, true);
+            Outline titleLine = title.gameObject.AddComponent<Outline>();
+            titleLine.effectColor = new Color32(4, 23, 41, 255);
+            titleLine.effectDistance = new Vector2(3, -3);
+            RectTransform demo = style.card(root, "Mock purchase notice", new Vector2(0, 223), new Vector2(226, 38),
+                homeSelected, shopMint).rectTransform;
+            style.text(demo, "수업용 모의 결제", Vector2.zero, new Vector2(210, 35), 20, homeInk, TextAnchor.MiddleCenter, true);
+            style.text(root, "실제 결제되지 않아요", new Vector2(0, 188), new Vector2(406, 29), 17,
+                GameUIStyleComponent.cream, TextAnchor.MiddleCenter, true);
+
+            baitProduct = makeShopProduct(root, true, new Vector2(0, 86), "미끼 묶음", "3개", "₩1,000",
+                "다음 판 시작 미끼 보충\n남으면 다음 판에 사용", out baitShopCheck);
+            shieldProduct = makeShopProduct(root, false, new Vector2(0, -56), "보호막 토큰", "1개", "₩2,000",
+                "첫 포식자 접촉 1회 방어\n2초 동안 회피 시간 제공", out shieldShopCheck);
+            RectTransform stock = style.card(root, "Inventory", new Vector2(0, -161), new Vector2(417, 42),
+                shopNavy, shopStroke).rectTransform;
+            style.text(stock, "보유 수량", new Vector2(-136, 0), new Vector2(113, 33), 18,
+                GameUIStyleComponent.cream, TextAnchor.MiddleCenter, true);
+            style.picture(stock, "Stock separator", "box", new Vector2(-70, 0), new Vector2(1, 23), shopStroke);
+            shopInventory = style.text(stock, "", new Vector2(65, 0), new Vector2(253, 36), 17,
+                GameUIStyleComponent.cream, TextAnchor.MiddleCenter, true);
+            shopStatus = style.text(root, "", new Vector2(0, -197), new Vector2(414, 27), 14, shopMint,
+                TextAnchor.MiddleCenter, true);
+            shopConfirm = style.button(root, "모의 결제 확정", new Vector2(0, -252), new Vector2(405, 68), confirmShopItem, true, 29);
+            shopConfirm.GetComponent<Image>().color = new Color32(255, 220, 125, 255);
+            shopConfirm.transform.Find("Face").GetComponent<Image>().color = new Color32(187, 106, 24, 255);
+            shopConfirm.targetGraphic.color = new Color32(255, 183, 62, 255);
+            shopConfirm.GetComponentInChildren<Text>().color = new Color32(55, 26, 8, 255);
+            homeAction(root, "취소", new Vector2(0, -323), new Vector2(165, 43), closeShop, 18);
+            shopPanel.SetActive(false);
+        }
+
+        private Button makeShopProduct(RectTransform root, bool bait, Vector2 pos, string label, string count,
+            string price, string benefit, out GameUIIconComponent selectedMark)
+        {
+            Button button = style.button(root, "", pos, new Vector2(433, 130), () => selectShopItem(bait));
+            button.gameObject.name = "Button " + label;
+            button.GetComponent<Image>().color = shopStroke;
+            button.transform.Find("Face").GetComponent<Image>().color = shopNavy;
+            button.targetGraphic.color = shopNavy;
+            var disabled = button.colors;
+            disabled.disabledColor = new Color32(163, 182, 186, 255);
+            button.colors = disabled;
+            RectTransform face = button.targetGraphic.rectTransform;
+            style.picture(face, "Item bubble", "circle", new Vector2(-150, 0), new Vector2(77, 77),
+                bait ? new Color32(56, 51, 63, 255) : new Color32(21, 94, 125, 255));
+            style.picture(face, "Item ring", "ring", new Vector2(-150, 0), new Vector2(77, 77),
+                bait ? new Color32(241, 154, 93, 255) : new Color32(147, 232, 243, 255));
+            if (bait)
+                style.icon(face, SwimUIIcon.Bait, new Vector2(-150, 0), 48, new Color32(255, 190, 113, 255));
+            else
+            {
+                RectTransform badge = style.picture(face, "Shield crest", "round", new Vector2(-150, 5), new Vector2(37, 34), shopMint).rectTransform;
+                style.picture(badge, "Shield center", "round", Vector2.zero, new Vector2(29, 25), new Color32(57, 207, 219, 255));
+                var tip = style.picture(face, "Shield tip", "triangle", new Vector2(-150, -14), new Vector2(34, 19), shopMint).rectTransform;
+                tip.localEulerAngles = new Vector3(0, 0, -90);
+            }
+            style.picture(face, "Item separator", "box", new Vector2(-101, 0), new Vector2(1, 91), homeLine);
+            style.picture(face, "Price separator", "box", new Vector2(82, 0), new Vector2(1, 91), homeLine);
+            style.text(face, label, new Vector2(-20, 34), new Vector2(145, 37), 24, GameUIStyleComponent.cream, TextAnchor.MiddleLeft, true);
+            selectedMark = style.icon(face, SwimUIIcon.Check, new Vector2(68, 34), 20, shopMint);
+            RectTransform countBadge = style.card(face, "Quantity", new Vector2(-61, 0), new Vector2(60, 27), shopNavy, shopStroke).rectTransform;
+            style.text(countBadge, count, Vector2.zero, new Vector2(56, 26), 17, GameUIStyleComponent.cream, TextAnchor.MiddleCenter, true);
+            style.text(face, benefit, new Vector2(-8, -33), new Vector2(169, 44), 13, GameUIStyleComponent.cream, TextAnchor.MiddleLeft);
+            RectTransform priceBadge = style.card(face, "Mock price", new Vector2(146, 1), new Vector2(108, 39),
+                new Color32(255, 188, 67, 255), new Color32(255, 221, 113, 255)).rectTransform;
+            style.text(priceBadge, price, Vector2.zero, new Vector2(100, 36), 20, new Color32(55, 26, 8, 255),
+                TextAnchor.MiddleCenter, true);
+            return button;
+        }
+
+        private void closeShop()
+        {
+            selectedProduct = null;
             shopPanel.SetActive(false);
         }
 
@@ -229,7 +358,14 @@ namespace TeumsaeSwim
             baitProduct.interactable = bait == 0;
             shieldProduct.interactable = shield == 0;
             shopConfirm.interactable = selectedProduct.HasValue && game.shopStock(selectedProduct.Value) == 0;
-            shopStatus.text = message + "\n보유: 미끼 " + bait + "개 · 보호막 " + shield + "개";
+            bool choosingBait = selectedProduct == true;
+            bool choosingShield = selectedProduct == false;
+            baitProduct.GetComponent<Image>().color = choosingBait ? shopMint : shopStroke;
+            shieldProduct.GetComponent<Image>().color = choosingShield ? shopMint : shopStroke;
+            baitShopCheck.gameObject.SetActive(choosingBait);
+            shieldShopCheck.gameObject.SetActive(choosingShield);
+            shopInventory.text = "미끼 " + bait + "개 · 보호막 " + shield + "개";
+            shopStatus.text = message;
         }
 
         public void openHelp() //규칙 페이지 열기
@@ -287,9 +423,9 @@ namespace TeumsaeSwim
             for (int i = 0; i < 3; i++)
             {
                 bool active = i == (int)value; //선택한 버튼
-                difficulties[i].targetGraphic.color = active ? SwimArt.mint : GameUIStyleComponent.panel;
+                difficulties[i].targetGraphic.color = active ? homeSelected : homeButtonFace;
                 Text caption = difficulties[i].GetComponentInChildren<Text>(); //선택 이름
-                caption.color = active ? SwimArt.ink : GameUIStyleComponent.cream;
+                caption.color = active ? homeInk : GameUIStyleComponent.cream;
                 caption.rectTransform.anchoredPosition = new Vector2(active ? 8 : 0, 0);
                 checks[i].gameObject.SetActive(active);
             }
