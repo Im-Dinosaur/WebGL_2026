@@ -154,7 +154,7 @@ namespace TeumsaeSwim
             cargoLabel.text = player.hasCargo ? "진주 운반 중" : "진주 미획득";
             cargoLabel.color = player.hasCargo ? new Color32(227, 210, 255, 255) : GameUIStyleComponent.cream;
             cargoIcon.configure(SwimUIIcon.Star, player.hasCargo ? new Color32(227, 210, 255, 255) : SwimArt.mint);
-            statusLabel.text = player.safe ? "안전구역 · 여기서는 잡히지 않아요" : player.hidden ? "풀숲에 숨었어요 · 지금은 안전해요" : !string.IsNullOrEmpty(game.danger) ? game.danger : "별은 출구에 도착하면 확정돼요";
+            statusLabel.text = player.safe ? "안전구역 · 여기서는 잡히지 않아요" : player.hidden ? "풀숲에 숨었어요 · 지금은 안전해요" : !string.IsNullOrEmpty(game.shopRunStatus) ? game.shopRunStatus : !string.IsNullOrEmpty(game.danger) ? game.danger : "별은 출구에 도착하면 확정돼요";
             statusLabel.color = player.safe || player.hidden ? SwimArt.mint : string.IsNullOrEmpty(game.danger) ? GameUIStyleComponent.cream : SwimArt.coral;
             if (!string.IsNullOrEmpty(player.message)) { temporaryMessage = player.message; messageTime = 3; }
             messageTime -= deltaTime;

@@ -26,6 +26,12 @@ namespace TeumsaeSwim
         private Text resultCount; //획득한 별 개수
         private Text onlineStatus; //서버 저장 상태
         private Button doubleButton;
+        private GameObject shopPanel;
+        private Text shopStatus;
+        private Button baitProduct;
+        private Button shieldProduct;
+        private Button shopConfirm;
+        private bool? selectedProduct;
         private GameUIIconComponent homeSound; //홈 소리 버튼 그림
         private readonly Button[] difficulties = new Button[3]; //선택 가능한 난이도
         private readonly GameUIIconComponent[] stars = new GameUIIconComponent[3]; //결과 별 그림
@@ -42,6 +48,7 @@ namespace TeumsaeSwim
             createPause();
             createResult();
             createHelp();
+            createShop();
             selectDifficulty(selected);
             if (ScoreSaver.Instance != null) ScoreSaver.Instance.StatusChanged += showOnlineStatus;
         }
@@ -92,7 +99,8 @@ namespace TeumsaeSwim
             recordLabel = style.text(root, "", new Vector2(0, -174), new Vector2(422, 26), 13, GameUIStyleComponent.muted);
             Button start = style.startButton(root, new Vector2(0, -235), () => game.begin(selected)); //시작 동작
             style.icon(start.GetComponent<RectTransform>(), SwimUIIcon.Chevron, new Vector2(162, 4), 26, SwimArt.ink);
-            style.button(root, "플레이 방법", new Vector2(0, -387), new Vector2(270, 44), openHelp, false, 19);
+            style.button(root, "플레이 방법", new Vector2(-103, -387), new Vector2(190, 44), openHelp, false, 17);
+            style.button(root, "상점 · 모의 결제", new Vector2(103, -387), new Vector2(190, 44), openShop, false, 17);
         }
 
         private RectTransform modal(string name, string title) //공통 메뉴 배경과 제목
@@ -177,6 +185,53 @@ namespace TeumsaeSwim
             helpPanel.SetActive(false);
         }
 
+        private void createShop()
+        {
+            RectTransform root = modal("Dummy shop", "바닷속 보급 상점");
+            shopPanel = root.parent.gameObject;
+            style.text(root, "수업용 모의 결제 · 실제 결제되지 않아요", new Vector2(0, 200), new Vector2(400, 36), 16, SwimArt.mint);
+            baitProduct = style.button(root, "미끼 묶음 3개   ₩1,000", new Vector2(0, 114), new Vector2(388, 58), () => selectShopItem(true), false, 22);
+            style.text(root, "다음 판부터 시작 미끼를 채워요.\n가방이 차면 남은 미끼는 다음 판에 써요.", new Vector2(0, 47), new Vector2(395, 58), 15, GameUIStyleComponent.cream);
+            shieldProduct = style.button(root, "보호막 토큰 1개   ₩2,000", new Vector2(0, -22), new Vector2(388, 58), () => selectShopItem(false), false, 22);
+            style.text(root, "다음 판 첫 포식자 접촉을 막고\n2초 동안 피할 시간을 줘요.", new Vector2(0, -89), new Vector2(395, 58), 15, GameUIStyleComponent.cream);
+            shopStatus = style.text(root, "", new Vector2(0, -180), new Vector2(415, 66), 15, SwimArt.mint);
+            shopConfirm = style.button(root, "모의 결제 확정", new Vector2(0, -265), new Vector2(388, 60), confirmShopItem, true, 21);
+            style.button(root, "닫기 / 취소", new Vector2(0, -343), new Vector2(388, 52), () => shopPanel.SetActive(false), false, 17);
+            shopPanel.SetActive(false);
+        }
+
+        private void openShop()
+        {
+            selectedProduct = null;
+            shopPanel.SetActive(true);
+            refreshShop("상품을 선택하세요.");
+        }
+
+        private void selectShopItem(bool bait)
+        {
+            selectedProduct = bait;
+            refreshShop(bait ? "미끼 묶음 3개 · 모의 ₩1,000" : "보호막 토큰 1개 · 모의 ₩2,000");
+        }
+
+        private void confirmShopItem()
+        {
+            if (!selectedProduct.HasValue) return;
+            bool bait = selectedProduct.Value;
+            selectedProduct = null;
+            bool purchased = game.tryDummyPurchase(bait);
+            refreshShop(purchased ? "지급 완료 · 다음 게임부터 자동 적용" : "이미 보유한 상품이에요.");
+        }
+
+        private void refreshShop(string message)
+        {
+            int bait = game.shopStock(true);
+            int shield = game.shopStock(false);
+            baitProduct.interactable = bait == 0;
+            shieldProduct.interactable = shield == 0;
+            shopConfirm.interactable = selectedProduct.HasValue && game.shopStock(selectedProduct.Value) == 0;
+            shopStatus.text = message + "\n보유: 미끼 " + bait + "개 · 보호막 " + shield + "개";
+        }
+
         public void openHelp() //규칙 페이지 열기
         {
             showHelpPage(false);
@@ -196,6 +251,7 @@ namespace TeumsaeSwim
             bool ended = game.phase == SwimPhase.Won || game.phase == SwimPhase.Lost; //결과 확정 상태
             resultPanel.SetActive(ended);
             helpPanel.SetActive(false);
+            shopPanel.SetActive(false);
             if (game.phase == SwimPhase.Home) selectDifficulty(selected);
             if (ended)
             {

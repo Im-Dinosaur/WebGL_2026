@@ -51,6 +51,8 @@ namespace TeumsaeSwim
             baitAim.initialize(world);
         }
 
+        public int addShopBait(int amount) => interaction.addShopBait(amount);
+
         public void tick(float deltaTime) //입력과 상호작용 및 이동 순서 조율
         {
             input.sample();

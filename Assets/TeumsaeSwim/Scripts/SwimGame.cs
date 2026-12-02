@@ -22,6 +22,30 @@ namespace TeumsaeSwim
         [SerializeField] private float adCooldown = 30f;
         private bool doubled;
         private bool adTransition;
+        private bool shieldReady;
+        private float shieldGrace;
+        public string shopRunStatus => shieldGrace > 0f ? "보호막 발동! 포식자에게서 떨어져요" : shieldReady ? "보호막 준비 · 접촉 1회 방어" : "";
+        private static string ShopKey(string item) => "teumsae.mockShop.v1." + (string.IsNullOrEmpty(AuthManager.Uid) ? "local" : AuthManager.Uid) + "." + item;
+        public int shopStock(bool bait) => Mathf.Clamp(PlayerPrefs.GetInt(ShopKey(bait ? "bait" : "shield"), 0), 0, bait ? 3 : 1);
+
+        public bool tryDummyPurchase(bool bait)
+        {
+            if (phase != SwimPhase.Home || shopStock(bait) != 0) return false;
+            PlayerPrefs.SetInt(ShopKey(bait ? "bait" : "shield"), bait ? 3 : 1);
+            PlayerPrefs.Save();
+            return true;
+        }
+
+        private void prepareDummySupplies()
+        {
+            int bait = shopStock(true);
+            int added = bait > 0 ? player.addShopBait(bait) : 0;
+            if (added > 0) PlayerPrefs.SetInt(ShopKey("bait"), bait - added);
+            shieldReady = shopStock(false) > 0;
+            shieldGrace = 0f;
+            if (shieldReady) PlayerPrefs.SetInt(ShopKey("shield"), 0);
+            if (added > 0 || shieldReady) PlayerPrefs.Save();
+        }
         public SwimPhase phase => session.phase; //현재 단계
         public float elapsed => session.elapsed; //현재 플레이 시간
         public SwimDifficulty difficulty => session.difficulty; //현재 난이도
@@ -81,7 +105,13 @@ namespace TeumsaeSwim
             danger = dangerRank == 3 ? "추격 중! 풀숲에 숨거나 바위 뒤로 피하자" : dangerRank == 2 ? "들키는 중! 시야를 벗어나자" : dangerRank == 1 ? "포식자가 순찰로 돌아가는 중" : "";
             bool escaped = Vector2.Distance(player.position, maze.data.center(maze.data.exit)) < .65f; //출구 도달 결과
             audioComponent.tick(deltaTime, nearestPredator, dangerRank == 3, player.safe, player.working);
-            session.advance(deltaTime, caught, escaped, player.hasCargo);
+            shieldGrace = Mathf.Max(0f, shieldGrace - deltaTime);
+            if (caught && shieldReady)
+            {
+                shieldReady = false;
+                shieldGrace = 2f;
+            }
+            session.advance(deltaTime, caught && shieldGrace <= 0f, escaped, player.hasCargo);
             cameraFollow.setPlayfield(ui.playfield);
             cameraFollow.tick(deltaTime);
             ui.tick(deltaTime);
@@ -125,6 +155,7 @@ namespace TeumsaeSwim
                 predator.cue += audioComponent.play;
                 predators.Add(predator);
             }
+            prepareDummySupplies();
             session.begin(value);
             audioComponent.setPhase(phase);
             danger = "";

@@ -63,6 +63,13 @@ namespace TeumsaeSwim
             cue?.Invoke(SwimCue.Pickup);
         }
 
+        public int addShopBait(int amount)
+        {
+            int added = Mathf.Clamp(amount, 0, Mathf.Max(0, maximumBaits - baitCount));
+            baitCount += added;
+            return added;
+        }
+
         public void collectBaitSupply(Vector2 position, float radius) //가방에 여유가 있을 때 필드 미끼를 하나 획득
         {
             if (baitCount >= maximumBaits || !maze.tryCollectBaitSupply(position, radius)) return;
