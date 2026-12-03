@@ -82,6 +82,7 @@ namespace TeumsaeSwim
 
         public static void Logout()
         {
+            DummyIAP.ResetSession();
             Uid = "";
             IdToken = "";
             SceneManager.LoadScene("Login");

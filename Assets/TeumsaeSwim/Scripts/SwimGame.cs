@@ -56,6 +56,31 @@ namespace TeumsaeSwim
         public int stars => session.stars; //이번 판의 획득 별
         public int resultScore => stars * (doubled ? 2 : 1);
         public bool canDouble => phase == SwimPhase.Won && !doubled && DummyAds.Instance != null && DummyAds.Instance.IsRewardedReady();
+        public bool canCoinDouble => phase == SwimPhase.Won && !doubled && !adTransition &&
+            DummyIAP.IsReady && !DummyIAP.IsBusy && DummyIAP.Coins >= 30;
+
+        public void spendCoinsForDouble()
+        {
+            if (!canCoinDouble) return;
+            adTransition = true;
+            ui.showPhase();
+            DummyIAP.Spend(30, ok => {
+                adTransition = false;
+                if (ok && !doubled && phase == SwimPhase.Won) applyDouble();
+                else if (phase == SwimPhase.Won) ui.showPhase();
+            });
+        }
+
+        private void applyDouble()
+        {
+            doubled = true;
+            int best = Mathf.Max(PlayerPrefs.GetInt(ScoreSaver.LocalBestKey, 0), resultScore);
+            PlayerPrefs.SetInt(ScoreSaver.LocalBestKey, best);
+            PlayerPrefs.Save();
+            if (ScoreSaver.Instance != null) ScoreSaver.Instance.Save(best);
+            ui.showPhase();
+        }
+
         public IReadOnlyList<PredatorTypeProfile> predatorTypes => roster.types; //도움말에 제공할 종류별 설정
         public bool muted => audioComponent.muted; //현재 음소거 여부
         public int predatorCountFor(SwimDifficulty value) => maze.predatorCountFor(value); //메뉴에 제공할 실제 포식자 수
@@ -68,10 +93,16 @@ namespace TeumsaeSwim
             Time.timeScale = 1f;
             if (DummyAds.Instance == null) new GameObject("DummyAds").AddComponent<DummyAds>();
             DummyAds.Instance.displayFont = ui.font;
+            var iap = FindAnyObjectByType<DummyIAP>();
+            if (iap == null) iap = new GameObject("DummyIAP").AddComponent<DummyIAP>();
+            iap.displayFont = ui.font;
+            iap.dbUrl = ScoreSaver.DbUrl;
             if (AdStats.Instance == null) new GameObject("AdStats").AddComponent<AdStats>();
             audioComponent.initialize();
             player.cue += audioComponent.play;
             ui.initialize(this, player);
+            if (!string.IsNullOrEmpty(AuthManager.Uid))
+                DummyIAP.Init(AuthManager.Uid, AuthManager.IdToken, () => DummyIAP.OnChanged?.Invoke());
             ui.showPhase();
             audioComponent.setPhase(phase);
         }
@@ -171,7 +202,7 @@ namespace TeumsaeSwim
             adTransition = true;
             SwimDifficulty selected = difficulty;
             Action restart = () => { adTransition = false; begin(selected, newMaze); };
-            if (completedPlays >= 2 && Time.realtimeSinceStartup - lastInterstitialTime > adCooldown &&
+            if (!DummyIAP.IsOwned("no_ads") && completedPlays >= 2 && Time.realtimeSinceStartup - lastInterstitialTime > adCooldown &&
                 DummyAds.Instance != null && DummyAds.Instance.IsInterstitialReady())
             {
                 lastInterstitialTime = Time.realtimeSinceStartup;
@@ -183,18 +214,13 @@ namespace TeumsaeSwim
 
         public void watchAdForDouble()
         {
-            if (!canDouble || adTransition) return;
+            if (!canDouble || adTransition || DummyIAP.IsBusy) return;
             adTransition = true;
             DummyAds.Instance.ShowRewarded(earned => {
                 adTransition = false;
                 if (!earned || doubled || phase != SwimPhase.Won) return;
-                doubled = true;
                 if (AdStats.Instance != null) AdStats.Instance.Count("rewarded");
-                int best = Mathf.Max(PlayerPrefs.GetInt(ScoreSaver.LocalBestKey, 0), resultScore);
-                PlayerPrefs.SetInt(ScoreSaver.LocalBestKey, best);
-                PlayerPrefs.Save();
-                if (ScoreSaver.Instance != null) ScoreSaver.Instance.Save(best);
-                ui.showPhase();
+                applyDouble();
             });
         }
 
@@ -216,6 +242,7 @@ namespace TeumsaeSwim
 
         public void home() //현재 판을 종료하고 시작 화면 표시
         {
+            if (adTransition) return;
             session.home();
             audioComponent.setPhase(phase);
             player.resetInput();

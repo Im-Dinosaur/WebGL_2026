@@ -1,0 +1,46 @@
+{
+  "rules": {
+    "scores": {
+      ".read": true,
+      "$uid": {
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    },
+    "adstats": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    },
+    "wallets": {
+      "$uid": {
+        "$other": {
+          ".validate": false
+        },
+        "coins": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000 && newData.val() % 1 === 0",
+          ".write": "auth != null && auth.uid === $uid && newData.exists()"
+        },
+        ".read": "auth != null && auth.uid === $uid"
+      }
+    },
+    "purchases": {
+      "$uid": {
+        "$tx": {
+          "$other": {
+            ".validate": false
+          },
+          ".validate": "newData.hasChildren(['product','time'])",
+          ".write": "auth != null && auth.uid === $uid && !data.exists() && newData.exists()",
+          "product": {
+            ".validate": "newData.val() === 'coin_100' || newData.val() === 'no_ads'"
+          },
+          "time": {
+            ".validate": "newData.isNumber()"
+          }
+        },
+        ".read": "auth != null && auth.uid === $uid"
+      }
+    }
+  }
+}

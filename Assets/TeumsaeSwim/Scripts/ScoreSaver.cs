@@ -7,7 +7,7 @@ namespace TeumsaeSwim
 {
     public sealed class ScoreSaver : MonoBehaviour
     {
-        private const string DbUrl = "https://networkpro2026-9c3fa-default-rtdb.asia-southeast1.firebasedatabase.app";
+        internal const string DbUrl = "https://networkpro2026-9c3fa-default-rtdb.asia-southeast1.firebasedatabase.app";
         public const string LocalBestKey = "teumsae.bestStars";
         public static ScoreSaver Instance { get; private set; }
         public string Status { get; private set; } = "";

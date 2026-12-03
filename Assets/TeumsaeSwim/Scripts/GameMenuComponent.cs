@@ -25,7 +25,13 @@ namespace TeumsaeSwim
         private Text resultEscape; //탈출 별 결과 사유
         private Text resultCount; //획득한 별 개수
         private Text onlineStatus; //서버 저장 상태
-        private Button doubleButton;
+        private Button doubleButton, coinDoubleButton;
+        private Text modeLabel, coinPrice, passPrice;
+        private bool purchasePending;
+        private int pendingCoins;
+        private bool pendingWasCoin;
+        private const string CoinSku = "coin_100", NoAdsSku = "no_ads";
+        private string sku(bool coin) => coin ? CoinSku : NoAdsSku;
         private GameObject shopPanel;
         private Text shopStatus;
         private Text shopInventory;
@@ -52,12 +58,14 @@ namespace TeumsaeSwim
             createResult();
             createHelp();
             createShop();
+            DummyIAP.OnChanged += onWalletChanged;
             selectDifficulty(selected);
             if (ScoreSaver.Instance != null) ScoreSaver.Instance.StatusChanged += showOnlineStatus;
         }
 
         private void OnDestroy()
         {
+            DummyIAP.OnChanged -= onWalletChanged;
             if (ScoreSaver.Instance != null) ScoreSaver.Instance.StatusChanged -= showOnlineStatus;
         }
 
@@ -193,7 +201,8 @@ namespace TeumsaeSwim
             resultEscape = style.text(summary, "", new Vector2(0, 39), new Vector2(350, 32), 16, GameUIStyleComponent.cream, TextAnchor.MiddleLeft);
             resultTimeGoal = style.text(summary, "", Vector2.zero, new Vector2(350, 32), 16, GameUIStyleComponent.cream, TextAnchor.MiddleLeft);
             resultCargo = style.text(summary, "", new Vector2(0, -39), new Vector2(350, 32), 16, GameUIStyleComponent.cream, TextAnchor.MiddleLeft);
-            doubleButton = style.button(root, "광고 보고 점수 2배", new Vector2(0, -193), new Vector2(378, 42), () => game.watchAdForDouble(), false, 18);
+            doubleButton = style.button(root, "광고 보고 점수 2배", new Vector2(-96, -193), new Vector2(183, 42), () => game.watchAdForDouble(), false, 14);
+            coinDoubleButton = style.button(root, "30코인 · 점수 2배", new Vector2(96, -193), new Vector2(183, 42), () => game.spendCoinsForDouble(), false, 14);
             style.button(root, "같은 미로 다시 도전", new Vector2(0, -250), new Vector2(378, 49), () => game.restartWithAd(false), true, 20);
             style.button(root, "새 미로 헤엄치기", new Vector2(0, -310), new Vector2(378, 45), () => game.restartWithAd(true), false, 18);
             style.button(root, "시작 화면으로", new Vector2(0, -366), new Vector2(280, 40), () => game.home(), false, 16);
@@ -262,10 +271,14 @@ namespace TeumsaeSwim
             style.text(root, "실제 결제되지 않아요", new Vector2(0, 188), new Vector2(406, 29), 17,
                 GameUIStyleComponent.cream, TextAnchor.MiddleCenter, true);
 
-            baitProduct = makeShopProduct(root, true, new Vector2(0, 86), "미끼 묶음", "3개", "₩1,000",
-                "다음 판 시작 미끼 보충\n남으면 다음 판에 사용", out baitShopCheck);
-            shieldProduct = makeShopProduct(root, false, new Vector2(0, -56), "보호막 토큰", "1개", "₩2,000",
-                "첫 포식자 접촉 1회 방어\n2초 동안 회피 시간 제공", out shieldShopCheck);
+            var coins = DummyIAP.GetProduct(CoinSku);
+            var pass = DummyIAP.GetProduct(NoAdsSku);
+            baitProduct = makeShopProduct(root, true, new Vector2(0, 86), coins.title, "100", coins.price,
+                "탈출 결과에서 30코인으로\n한 판의 점수를 2배로", out baitShopCheck);
+            shieldProduct = makeShopProduct(root, false, new Vector2(0, -56), pass.title, "1회", pass.price,
+                "전면 광고만 제거\n보상형 광고는 그대로", out shieldShopCheck);
+            homeAction(root, "테스트 모드", new Vector2(125, -323), new Vector2(200, 43), cycleMode, 15);
+            modeLabel = style.text(root, "", new Vector2(133, 375), new Vector2(187, 35), 15, GameUIStyleComponent.cream);
             RectTransform stock = style.card(root, "Inventory", new Vector2(0, -161), new Vector2(417, 42),
                 shopNavy, shopStroke).rectTransform;
             style.text(stock, "보유 수량", new Vector2(-136, 0), new Vector2(113, 33), 18,
@@ -273,14 +286,15 @@ namespace TeumsaeSwim
             style.picture(stock, "Stock separator", "box", new Vector2(-70, 0), new Vector2(1, 23), shopStroke);
             shopInventory = style.text(stock, "", new Vector2(65, 0), new Vector2(253, 36), 17,
                 GameUIStyleComponent.cream, TextAnchor.MiddleCenter, true);
-            shopStatus = style.text(root, "", new Vector2(0, -197), new Vector2(414, 27), 14, shopMint,
+            RectTransform statusBack = style.card(root, "Checkout result", new Vector2(0, -199), new Vector2(417, 29), shopNavy, shopStroke).rectTransform;
+            shopStatus = style.text(statusBack, "", Vector2.zero, new Vector2(407, 26), 14, shopMint,
                 TextAnchor.MiddleCenter, true);
             shopConfirm = style.button(root, "모의 결제 확정", new Vector2(0, -252), new Vector2(405, 68), confirmShopItem, true, 29);
             shopConfirm.GetComponent<Image>().color = new Color32(255, 220, 125, 255);
             shopConfirm.transform.Find("Face").GetComponent<Image>().color = new Color32(187, 106, 24, 255);
             shopConfirm.targetGraphic.color = new Color32(255, 183, 62, 255);
             shopConfirm.GetComponentInChildren<Text>().color = new Color32(55, 26, 8, 255);
-            homeAction(root, "취소", new Vector2(0, -323), new Vector2(165, 43), closeShop, 18);
+            homeAction(root, "취소", new Vector2(-105, -323), new Vector2(165, 43), closeShop, 18);
             shopPanel.SetActive(false);
         }
 
@@ -318,8 +332,9 @@ namespace TeumsaeSwim
             style.text(face, benefit, new Vector2(-8, -33), new Vector2(169, 44), 13, GameUIStyleComponent.cream, TextAnchor.MiddleLeft);
             RectTransform priceBadge = style.card(face, "Mock price", new Vector2(146, 1), new Vector2(108, 39),
                 new Color32(255, 188, 67, 255), new Color32(255, 221, 113, 255)).rectTransform;
-            style.text(priceBadge, price, Vector2.zero, new Vector2(100, 36), 20, new Color32(55, 26, 8, 255),
+            Text priceLabel = style.text(priceBadge, price, Vector2.zero, new Vector2(100, 36), 17, new Color32(55, 26, 8, 255),
                 TextAnchor.MiddleCenter, true);
+            if (bait) coinPrice = priceLabel; else passPrice = priceLabel;
             return button;
         }
 
@@ -329,42 +344,87 @@ namespace TeumsaeSwim
             shopPanel.SetActive(false);
         }
 
+        private DummyIAP iap => FindAnyObjectByType<DummyIAP>();
+        private void cycleMode()
+        {
+            if (iap == null || DummyIAP.IsBusy) return;
+            iap.testMode = (TestMode)(((int)iap.testMode + 1) % 3);
+            refreshShop("테스트 모드를 바꿨어요.");
+        }
+
         private void openShop()
         {
             selectedProduct = null;
             shopPanel.SetActive(true);
-            refreshShop("상품을 선택하세요.");
+            if (!DummyIAP.IsReady && !DummyIAP.IsBusy && !string.IsNullOrEmpty(AuthManager.Uid))
+                DummyIAP.Init(AuthManager.Uid, AuthManager.IdToken, onWalletChanged);
+            refreshShop(DummyIAP.IsReady ? "상품을 선택하세요." : "코인 정보를 불러오는 중 · 안 되면 다시 열어 주세요.");
         }
 
-        private void selectShopItem(bool bait)
+        private void selectShopItem(bool coin)
         {
-            selectedProduct = bait;
-            refreshShop(bait ? "미끼 묶음 3개 · 모의 ₩1,000" : "보호막 토큰 1개 · 모의 ₩2,000");
+            if (!DummyIAP.IsReady || DummyIAP.IsBusy) return;
+            selectedProduct = coin;
+            var info = DummyIAP.GetProduct(sku(coin));
+            refreshShop(info.title + " · 모의 " + info.price);
         }
 
         private void confirmShopItem()
         {
-            if (!selectedProduct.HasValue) return;
-            bool bait = selectedProduct.Value;
+            if (!selectedProduct.HasValue || DummyIAP.IsBusy) return;
+            bool coin = selectedProduct.Value;
+            pendingCoins = DummyIAP.Coins;
+            pendingWasCoin = coin;
             selectedProduct = null;
-            bool purchased = game.tryDummyPurchase(bait);
-            refreshShop(purchased ? "지급 완료 · 다음 게임부터 자동 적용" : "이미 보유한 상품이에요.");
+            DummyIAP.Buy(sku(coin), result => {
+                purchasePending = result.state == PurchaseState.Pending && DummyIAP.IsBusy;
+                string msg;
+                switch (result.state)
+                {
+                    case PurchaseState.Success: msg = "구매 완료"; break;
+                    case PurchaseState.Cancelled: msg = "구매 취소 · 지급 없음"; break;
+                    case PurchaseState.Pending: msg = purchasePending ? "결제 대기 중 · 완료되면 자동 갱신" : settlementMessage(); break;
+                    case PurchaseState.AlreadyOwned: msg = "이미 보유한 상품이에요."; break;
+                    default: msg = "구매 실패 · " + result.message; break;
+                }
+                refreshShop(msg);
+            });
+        }
+
+        private string settlementMessage() => (pendingWasCoin ? DummyIAP.Coins > pendingCoins : DummyIAP.IsOwned(NoAdsSku))
+            ? "대기 결제 완료 · 보유 내역 갱신" : "대기 결제 실패 · 지급 없음";
+
+        private void onWalletChanged()
+        {
+            if (shopPanel.activeSelf)
+            {
+                if (purchasePending && !DummyIAP.IsBusy)
+                {
+                    purchasePending = false;
+                    refreshShop(settlementMessage());
+                }
+                else refreshShop(DummyIAP.IsReady && shopStatus.text.StartsWith("코인 정보") ? "상품을 선택하세요." : shopStatus.text);
+            }
+            if (resultPanel.activeSelf) coinDoubleButton.gameObject.SetActive(game.canCoinDouble);
         }
 
         private void refreshShop(string message)
         {
-            int bait = game.shopStock(true);
-            int shield = game.shopStock(false);
-            baitProduct.interactable = bait == 0;
-            shieldProduct.interactable = shield == 0;
-            shopConfirm.interactable = selectedProduct.HasValue && game.shopStock(selectedProduct.Value) == 0;
-            bool choosingBait = selectedProduct == true;
-            bool choosingShield = selectedProduct == false;
-            baitProduct.GetComponent<Image>().color = choosingBait ? shopMint : shopStroke;
-            shieldProduct.GetComponent<Image>().color = choosingShield ? shopMint : shopStroke;
-            baitShopCheck.gameObject.SetActive(choosingBait);
-            shieldShopCheck.gameObject.SetActive(choosingShield);
-            shopInventory.text = "미끼 " + bait + "개 · 보호막 " + shield + "개";
+            bool ready = DummyIAP.IsReady && !DummyIAP.IsBusy;
+            bool owned = DummyIAP.IsOwned(NoAdsSku);
+            baitProduct.interactable = ready;
+            shieldProduct.interactable = ready && !owned;
+            shopConfirm.interactable = ready && selectedProduct.HasValue && (selectedProduct == true || !owned);
+            bool choosingCoin = selectedProduct == true, choosingPass = selectedProduct == false;
+            baitProduct.GetComponent<Image>().color = choosingCoin ? shopMint : shopStroke;
+            shieldProduct.GetComponent<Image>().color = choosingPass ? shopMint : shopStroke;
+            baitShopCheck.gameObject.SetActive(choosingCoin);
+            shieldShopCheck.gameObject.SetActive(choosingPass);
+            coinPrice.text = DummyIAP.GetProduct(CoinSku).price;
+            passPrice.text = owned ? "보유 완료" : DummyIAP.GetProduct(NoAdsSku).price;
+            shopInventory.text = DummyIAP.IsReady ? "코인 " + DummyIAP.Coins + (owned ? " · 광고 제거" : "") : "동기화 전";
+            modeLabel.text = iap == null || iap.testMode == TestMode.Normal ? "테스트: 정상" :
+                iap.testMode == TestMode.AlwaysFail ? "테스트: 실패" : "테스트: 대기";
             shopStatus.text = message;
         }
 
@@ -396,6 +456,7 @@ namespace TeumsaeSwim
                 resultTitle.color = won ? SwimArt.mint : SwimArt.coral;
                 resultCount.text = won ? "별 " + game.stars + "개 · 점수 " + game.resultScore + " · 최고 점수 " + PlayerPrefs.GetInt(ScoreSaver.LocalBestKey, 0) : "다시 숨고, 다시 헤엄쳐요";
                 doubleButton.gameObject.SetActive(game.canDouble);
+                coinDoubleButton.gameObject.SetActive(game.canCoinDouble);
                 showOnlineStatus(ScoreSaver.Instance != null ? ScoreSaver.Instance.Status : "");
                 bool[] earned = { won, game.timeStar, game.cargoDelivered }; //별별 확정 결과
                 for (int i = 0; i < 3; i++) stars[i].configure(SwimUIIcon.Star, earned[i] ? SwimArt.yellow : GameUIStyleComponent.border, earned[i]);
