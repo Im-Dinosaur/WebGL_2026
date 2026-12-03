@@ -28,6 +28,7 @@ namespace TeumsaeSwim
         private Button doubleButton, coinDoubleButton;
         private Text modeLabel, coinPrice, passPrice;
         private bool purchasePending;
+        private float selectAllowedAfter;
         private int pendingCoins;
         private bool pendingWasCoin;
         private const string CoinSku = "coin_100", NoAdsSku = "no_ads";
@@ -363,7 +364,7 @@ namespace TeumsaeSwim
 
         private void selectShopItem(bool coin)
         {
-            if (!DummyIAP.IsReady || DummyIAP.IsBusy) return;
+            if (Time.realtimeSinceStartup < selectAllowedAfter || !DummyIAP.IsReady || DummyIAP.IsBusy) return;
             selectedProduct = coin;
             var info = DummyIAP.GetProduct(sku(coin));
             refreshShop(info.title + " · 모의 " + info.price);
@@ -377,6 +378,8 @@ namespace TeumsaeSwim
             pendingWasCoin = coin;
             selectedProduct = null;
             DummyIAP.Buy(sku(coin), result => {
+                // Block the pointer-up from selecting a product behind the closing checkout.
+                selectAllowedAfter = Time.realtimeSinceStartup + 0.35f;
                 purchasePending = result.state == PurchaseState.Pending && DummyIAP.IsBusy;
                 string msg;
                 switch (result.state)
